@@ -68,6 +68,12 @@ textarea:focus,input:focus,select:focus{outline:2px solid var(--accent-soft);bor
 #saved{color:var(--ok);font-size:12px;opacity:0;transition:opacity .3s}
 #saved.show{opacity:1}
 .sched{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.sched a{color:var(--accent);text-decoration:none;border-bottom:1px dashed var(--accent)}
+.tabs{display:flex;gap:6px;padding:6px 6px 2px}
+.tabs button{flex:1}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.monthbox{margin-top:28px;padding:14px 16px;border:1px dashed var(--accent);border-radius:12px;background:var(--accent-soft)}
+.monthbox textarea{background:var(--panel)}
 </style>
 </head>
 <body>
@@ -136,7 +142,15 @@ const ALBUMS = [
   why:"两种完全不同的声音放在一起，却有非常自然的交流感。Ella Fitzgerald 的声音清晰、灵活，Louis Armstrong 的声音则粗粝、富有个性。这张专辑非常适合关注人声表达。",q:"两个人的声音如何表现关系与交流？"}
 ];
 const PARTS = {1:"Part I · 从熟悉的情绪出发",2:"Part II · 建立自己的音乐审美",3:"Part III · 离开熟悉的文化环境",4:"Part IV · 爵士音乐入门"};
+const MONTHS = ["2026.12.16 起","2027年2月","2027年3月","2027年4月","2027年5月","2027年6月","2027年7月","2027年8月","2027年9月","2027年10月"];
+let view = "month";
 const STATUS = {todo:"未开始",doing:"聆听中",done:"已完成"};
+function order(){
+  const idx = ALBUMS.map((_,i)=>i);
+  if(view==="month") idx.sort((a,b)=>MONTHS.indexOf(ALBUMS[a].m)-MONTHS.indexOf(ALBUMS[b].m)||a-b);
+  return idx;
+}
+function monthData(m){ return data["m:"+m] || (data["m:"+m] = {note:""}); }
 const FIELDS = [
  ["impression","1. 第一印象","哪首歌最先打动我？为什么？"],
  ["music","2. 音乐本身","我注意到了哪些乐器、节奏、编曲或人声细节？"],
@@ -158,15 +172,18 @@ function persist(){
   const s=$("#saved"); if(s){ s.classList.add("show"); clearTimeout(timer); timer=setTimeout(()=>s.classList.remove("show"),1200); }
 }
 function renderNav(){
-  let h="", last=0;
-  ALBUMS.forEach((al,i)=>{
-    if(al.p!==last){ h+=`<h3>${PARTS[al.p]}</h3>`; last=al.p; }
+  let h=`<div class="tabs"><button data-v="month" class="${view==="month"?"on":""}">按月份</button><button data-v="part" class="${view==="part"?"on":""}">按主题 Part</button></div>`, last=null;
+  order().forEach(i=>{
+    const al=ALBUMS[i];
+    const grp = view==="month" ? al.m : al.p;
+    if(grp!==last){ h+=`<h3>${view==="month"?"📅 "+esc(al.m):PARTS[al.p]}</h3>`; last=grp; }
     const st=get(i).status;
     h+=`<div class="item ${i===cur?"active":""}" data-i="${i}"><span class="no">${String(i+1).padStart(2,"0")}</span>
       <div class="t"><b>${esc(al.t)}</b><span>${esc(al.a)}</span></div><span class="dot ${st}" title="${STATUS[st]}"></span></div>`;
   });
   $("#nav").innerHTML=h;
   $("#nav").querySelectorAll(".item").forEach(e=>e.onclick=()=>{cur=+e.dataset.i;render();window.scrollTo({top:0,behavior:"smooth"});});
+  $("#nav").querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;renderNav();renderPanel();});
 }
 function renderProgress(){
   const done=ALBUMS.filter((_,i)=>get(i).status==="done").length;
@@ -175,12 +192,15 @@ function renderProgress(){
   $("#progtext").textContent=`已完成 ${done} / ${ALBUMS.length} · 聆听中 ${doing}`;
 }
 function renderPanel(){
-  const al=ALBUMS[cur], d=get(cur);
+  const al=ALBUMS[cur], d=get(cur), md=monthData(al.m);
+  const mates=ALBUMS.map((_,i)=>i).filter(i=>i!==cur&&ALBUMS[i].m===al.m)
+    .map(i=>`<a href="#" data-go="${i}">${esc(ALBUMS[i].t)}</a>`).join("、")||"—";
   $("#panel").innerHTML=`
-    <div class="part">${PARTS[al.p]}</div>
+    <div class="part">📅 ${esc(al.m)} · ${PARTS[al.p]}</div>
     <h2>${String(cur+1).padStart(2,"0")}. ${esc(al.t)}</h2>
     <div class="meta">${esc(al.a)}（${al.y}） · ${esc(al.g)}</div>
     <div class="sched">建议聆听时间：${esc(al.m)}${al.first?` · 建议先听：${esc(al.first)}`:""}</div>
+    <div class="sched">本月另一张：${mates}</div>
     <details><summary>推荐理由</summary><p>${esc(al.why)}</p></details>
     <div class="think"><small>建议思考</small>${esc(al.q)}</div>
 
@@ -199,11 +219,20 @@ function renderPanel(){
     <hr style="border:none;border-top:1px solid var(--line);margin:24px 0 0">
     ${FIELDS.map(([k,t,h])=>`<div class="field"><h4>${t}</h4><div class="hint">${h}</div><textarea data-k="${k}"></textarea></div>`).join("")}
 
+    <div class="field monthbox">
+      <h4>📅 ${esc(al.m)} 月度小结</h4>
+      <div class="hint">这个月的两张专辑放在一起看：它们有什么对照？这个月我的状态和听感如何？</div>
+      <textarea id="mnote"></textarea>
+    </div>
+
     <div class="foot">
-      <button id="prev" ${cur===0?"disabled":""}>← 上一张</button>
+      <button id="prev" ${order()[0]===cur?"disabled":""}>← 上一张</button>
       <span id="saved">已自动保存 ✓</span>
-      <button id="next" ${cur===ALBUMS.length-1?"disabled":""}>下一张 →</button>
+      <button id="next" ${order()[ALBUMS.length-1]===cur?"disabled":""}>下一张 →</button>
     </div>`;
+  $("#mnote").value=md.note||"";
+  $("#mnote").oninput=e=>{md.note=e.target.value;persist();};
+  $("#panel").querySelectorAll("[data-go]").forEach(a=>a.onclick=e=>{e.preventDefault();cur=+a.dataset.go;render();window.scrollTo({top:0});});
   const p=$("#panel");
   p.querySelectorAll("textarea").forEach(t=>{ t.value=d[t.dataset.k]||""; t.oninput=()=>{d[t.dataset.k]=t.value;persist();}; });
   $("#status").onchange=e=>{d.status=e.target.value;persist();renderNav();renderProgress();};
@@ -213,8 +242,8 @@ function renderPanel(){
   $("#stars").querySelectorAll("span").forEach(s=>s.onclick=()=>{
     const n=+s.dataset.n; d.rating=d.rating===n?0:n;
     $("#stars").querySelectorAll("span").forEach(x=>x.classList.toggle("on",+x.dataset.n<=d.rating)); persist();});
-  $("#prev").onclick=()=>{cur--;render();window.scrollTo({top:0});};
-  $("#next").onclick=()=>{cur++;render();window.scrollTo({top:0});};
+  $("#prev").onclick=()=>{const o=order();cur=o[o.indexOf(cur)-1];render();window.scrollTo({top:0});};
+  $("#next").onclick=()=>{const o=order();cur=o[o.indexOf(cur)+1];render();window.scrollTo({top:0});};
 }
 function render(){ renderNav(); renderProgress(); renderPanel(); }
 
@@ -226,7 +255,11 @@ function download(name,text,type){
 $("#exp-json").onclick=()=>download("listening-journey-backup.json",JSON.stringify(data,null,2),"application/json");
 $("#exp-md").onclick=()=>{
   let md="# 2027 Listening Journey\n\n";
-  ALBUMS.forEach((al,i)=>{
+  let lastM=null;
+  order().forEach(i=>{
+    const al=ALBUMS[i];
+    if(view!=="month"){}
+    if(al.m!==lastM){ lastM=al.m; md+=`# 📅 ${al.m}\n\n`; const mn=monthData(al.m).note; md+=`**月度小结**\n\n${mn||"（未填写）"}\n\n`; }
     const d=get(i);
     md+=`## ${String(i+1).padStart(2,"0")}. ${al.t} — ${al.a}（${al.y}）\n\n`;
     md+=`- 状态：${STATUS[d.status]}\n- 第一遍：${d.listen1||"—"}　第二遍：${d.listen2||"—"}\n- 评分：${"★".repeat(d.rating)||"—"}\n\n`;
